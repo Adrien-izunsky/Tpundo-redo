@@ -112,21 +112,24 @@ const polylineMachine = createMachine(
             },
             saveLine: (context, event) => {
                 polyline.remove(); // On l'enlève de la couche temporaire
-                const currentPoints = polyline.points(); // Get the current points of the line
+                const currentPoints = polyline.points();
                 const size = currentPoints.length;
                 // Le dernier point(provisoire) ne fait pas partie de la polyline
                 const newPoints = currentPoints.slice(0, size - 2);
                 polyline.points(newPoints);
-                polyline.stroke("black"); // On change la couleur
-                // On sauvegarde la polyline dans la couche de dessin
-                dessin.add(polyline); // On l'ajoute à la couche de dessin
+                polyline.stroke("black");
+                // NE PAS remettre la couleur à noir ici
+                const cmd = new ConcreteCommand(polyline, dessin);
+                undoManager.executeCommand(cmd);
+                //  
+                cmd.execute();
             },
             addPoint: (context, event) => {
                 const pos = stage.getPointerPosition();
-                const currentPoints = polyline.points(); // Get the current points of the line
-                const newPoints = [...currentPoints, pos.x, pos.y]; // Add the new point to the array
-                polyline.points(newPoints); // Set the updated points to the line
-                temporaire.batchDraw(); // Redraw the layer to reflect the changes
+                const currentPoints = polyline.points();
+                const newPoints = [...currentPoints, pos.x, pos.y];
+                polyline.points(newPoints);
+                temporaire.batchDraw();
             },
             abandon: (context, event) => {
                 polyline.remove();
@@ -173,7 +176,120 @@ window.addEventListener("keydown", (event) => {
 });
 
 // bouton Undo
+const undoBtn = document.getElementById("undo");
+undoBtn.addEventListener("click", () => {
+    undoManager.undo();
+});
+
+// bouton Redo
+const redoBtn = document.getElementById("redo");
+redoBtn.addEventListener("click", () => {
+    undoManager.redo();
+});
+
+// Boutons pour changer la couleur
+const colorRedButton = document.getElementById("color-red");
+const colorBlueButton = document.getElementById("color-blue");
+const colorGreenButton = document.getElementById("color-green");
+
+colorRedButton.addEventListener("click", () => {
+    if (polyline && dessin.children.includes(polyline)) {
+        const cmd = new ChangeColorCommand(polyline, polyline.stroke(), "red");
+        undoManager.executeCommand(cmd);
+    }
+});
+colorBlueButton.addEventListener("click", () => {
+    if (polyline && dessin.children.includes(polyline)) {
+        const cmd = new ChangeColorCommand(polyline, polyline.stroke(), "blue");
+        undoManager.executeCommand(cmd);
+    }
+});
+colorGreenButton.addEventListener("click", () => {
+    if (polyline && dessin.children.includes(polyline)) {
+        const cmd = new ChangeColorCommand(polyline, polyline.stroke(), "green");
+        undoManager.executeCommand(cmd);
+    }
+});
+
+
+// Undo/Redo buttons
 const undoButton = document.getElementById("undo");
 undoButton.addEventListener("click", () => {
-    
+    undoManager.undo();
 });
+const redoButton = document.getElementById("redo");
+redoButton.addEventListener("click", () => {
+    undoManager.redo();
+});
+
+
+class Command {
+    execute() {}
+    undo() {} 
+}
+
+class ConcreteCommand extends Command {
+    constructor(line, layer) {
+        super();
+        this.line = line;
+        this.layer = layer;
+    }
+    execute() {
+            this.layer.add(this.line);
+            this.layer.draw();
+        }
+    
+    undo() {
+            this.line.remove();
+            this.layer.draw();
+    }   
+
+}
+
+
+class ChangeColorCommand extends Command {
+    constructor(line, oldColor ,newColor) {
+        super();
+        this.line = line;
+        this.newColor = newColor;
+        this.oldColor = oldColor;
+    }
+    execute() {
+        this.line.stroke(this.newColor);
+        this.line.getLayer() && this.line.getLayer().draw();
+    }
+    undo() {
+        this.line.stroke(this.oldColor);
+        this.line.getLayer() && this.line.getLayer().draw();
+    }
+}
+class UndoManager {
+    constructor() {
+        this.undoStack = new Stack();
+        this.redoStack = new Stack();
+    }
+
+    executeCommand(command) {
+        command.execute();
+        this.undoStack.push(command);
+        this.redoStack = new Stack(); // Clear the redo stack
+    }
+
+    undo() {
+        if (!this.undoStack.isEmpty()) {
+            const command = this.undoStack.pop();
+            command.undo();
+            this.redoStack.push(command);
+        }
+    }
+    redo() {
+        if (!this.redoStack.isEmpty()) {
+            const command = this.redoStack.pop();
+            command.execute();
+            this.undoStack.push(command);
+        }
+    }
+}
+
+const undoManager = new UndoManager();
+
